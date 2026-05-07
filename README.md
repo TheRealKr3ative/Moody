@@ -33,8 +33,8 @@ Moody is a hierarchical state machine library for Roblox. It provides a fluent b
 * **Wrapped Thenables:** Every async operation returns a chainable object with `.next()`, `.catch()`, `.conclude()`, `.timeout()`, and `.cancel()`. No raw promise API leaks out.
 * **Middleware:** Intercept any transition with a middleware chain. Not calling `next()` rejects the thenable.
 * **State Tagging:** Tag states with arbitrary strings and query the machine by tag at runtime.
-* **Batch Firing:** Fire a sequence of events in one call. Blocked events are skipped with a warning -- the batch always resolves.
-* **Schema Replication:** Moody creates and manages its own Schema channel internally. Server fires, clients listen automatically.
+* **Batch Posting:** Post a sequence of events in one call. Blocked events are skipped with a warning -- the batch always resolves.
+* **Schema Replication:** Moody creates and manages its own Schema channel internally. Server posts, clients listen automatically.
 * **Readonly Views:** Hand clients a readonly handle that can read state, listen to signals, and use thenables -- but cannot mutate anything.
 * **Pause & Resume:** Halt all transitions and update ticks without destroying the machine.
 
@@ -42,7 +42,7 @@ Moody is a hierarchical state machine library for Roblox. It provides a fluent b
 
 ## Installation
 
-Place the Moody module into ReplicatedStorage, then require it on the server. Clients should never fire events -- they receive a replicated readonly view automatically when replication is enabled.
+Place the Moody module into ReplicatedStorage, then require it on the server. Clients should never post events -- they receive a replicated readonly view automatically when replication is enabled.
 
 ```lua
 local Moody = require(ReplicatedStorage.Moody)
@@ -62,14 +62,14 @@ local Character = Moody.new("Idle")
     .state("Combat.Melee",   { tags = { "combat", "melee"  } })
     .state("Stunned")
     .state("Dead")
-    .on("engage",    { from = "Idle",         to = "Combat"         })
-    .on("aim",       { from = "Combat",        to = "Combat.Aiming"  })
-    .on("melee",     { from = "Combat",        to = "Combat.Melee"   })
-    .on("disengage", { from = "Combat",        to = "Idle"           })
-    .on("stun",      { from = "*",             to = "Stunned"        })
-    .on("recover",   { from = "Stunned",       to = "Idle"           })
-    .on("die",       { from = "*",             to = "Dead"           })
-    .on("respawn",   { from = "Dead",          to = "Idle"           })
+    .subscribe("engage",    { from = "Idle",         to = "Combat"         })
+    .subscribe("aim",       { from = "Combat",        to = "Combat.Aiming"  })
+    .subscribe("melee",     { from = "Combat",        to = "Combat.Melee"   })
+    .subscribe("disengage", { from = "Combat",        to = "Idle"           })
+    .subscribe("stun",      { from = "*",             to = "Stunned"        })
+    .subscribe("recover",   { from = "Stunned",       to = "Idle"           })
+    .subscribe("die",       { from = "*",             to = "Dead"           })
+    .subscribe("respawn",   { from = "Dead",          to = "Idle"           })
     .build()
 
 local machine = Character.spawn({
@@ -78,7 +78,7 @@ local machine = Character.spawn({
     owner      = player,
 })
 
-machine.fire("engage")
+machine.post("engage")
     .next(function(new, old)
         print("entered:", new)
     end)
@@ -146,9 +146,9 @@ Registers a state. Config is optional -- a state with no hooks is valid.
 
 ---
 
-### .on
+### .subscribe
 ```lua
-.on(event: string, config: EventConfig) -> Builder
+.subscribe(event: string, config: EventConfig) -> Builder
 ```
 Registers a named event and its transition rules.
 
@@ -192,9 +192,9 @@ Definition.spawn(config?: SpawnConfig) -> MachineInstance
 
 ## Instance API
 
-### Firing
+### Posting
 
-* **machine.fire(event, data?)** -- Fires a named event. Returns a thenable. Server only.
+* **machine.post(event, data?)** -- Posts a named event. Returns a thenable. Server only.
 * **machine.go(stateId, data?)** -- Jumps directly to a state, bypassing event definitions. Returns a thenable. Server only.
 * **machine.can(event, data?)** -- Returns true if the event would succeed right now, including guard evaluation.
 
@@ -214,7 +214,7 @@ machine.batch({ "disengage", "respawn" })
     .next(function(results) end)
 ```
 
-Fires events sequentially. If an event is blocked, it is skipped with a warning and execution continues. The batch always resolves. You can also pass tables with per-event data.
+Posts events sequentially. If an event is blocked, it is skipped with a warning and execution continues. The batch always resolves. You can also pass tables with per-event data.
 
 ```lua
 machine.batch({
@@ -251,7 +251,7 @@ All wait methods return thenables. Chain `.timeout(seconds)` to reject if the co
 Every async operation returns a wrapped thenable. Nothing from the internal Promise implementation is exposed.
 
 ```lua
-machine.fire("engage")
+machine.post("engage")
     .next(function(new, old, data) end)
     .catch(function(err) end)
     .conclude(function() end)   -- always runs -- success, failure, or cancel
@@ -300,7 +300,7 @@ local machine = Character.spawn({
 })
 
 -- server fires -- replicates automatically
-machine.fire("engage")
+machine.post("engage")
 
 -- swap visibility or owner at runtime
 machine.setVisibility("All")
